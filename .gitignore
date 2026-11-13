@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+coverage.xml
+htmlcov/
+.coverage
+.streamlit/secrets.toml
+Input_files/*.xlsx
+Input_files/*.zip
+chart_exports/
+*.log
+!assets/mpe_logo.png
+!assets/mpe_app_icon.png
+.pytest-temp/
