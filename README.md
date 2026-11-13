@@ -2,6 +2,13 @@
 
 An independent Streamlit tool for reviewing harmonic results and total harmonic distortion against supplied limit series. The app supports interactive case and location selection, plot customisation, saved case selections and chart-set downloads.
 
+## Open the app
+
+- [Harmonic Analysis Dashboard](https://mpe-harmonics.streamlit.app/)
+- [MPE Engineering Tools](https://mpe-engineering-tools.streamlit.app/) — landing page for all three dashboards.
+
+The dashboard and landing page are separate public Streamlit Community Cloud apps.
+
 ## Input files
 
 - Required result workbooks: .xlsx files whose worksheets contain a Harmonic Order column and case columns.
@@ -19,7 +26,9 @@ Create the dedicated Conda environment and start the app from this repository di
     conda activate mpe-harmonics
     streamlit run app.py
 
-Run tests with pytest.
+Run the test suite in this environment with:
+
+    python -m pytest -q
 
 ## Review and limitations
 
