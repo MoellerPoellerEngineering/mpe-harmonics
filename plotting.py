@@ -8,6 +8,8 @@ from html import escape
 import pandas as pd
 import plotly.graph_objects as go
 
+from validation import LIMIT_PREFIX
+
 
 CASE_COLORS = [
     "#4472C4",
@@ -39,7 +41,7 @@ def case_colors_for_order(case_order: list[str]) -> dict[str, str]:
 
 
 def limit_column_name(series_name: str) -> str:
-    return f"Limit — {series_name}"
+    return f"{LIMIT_PREFIX}{series_name}"
 
 
 def build_group_data(
@@ -49,6 +51,8 @@ def build_group_data(
     limit_series: str | None = None,
 ) -> pd.DataFrame:
     """Select result traces and align an optional limit by harmonic order."""
+    if any(str(code).startswith(LIMIT_PREFIX) for code in selected_cases):
+        raise ValueError(f"The prefix '{LIMIT_PREFIX}' is reserved for limit series.")
     source_columns = [result.columns[0], *selected_cases]
     data = result.loc[:, source_columns].apply(pd.to_numeric, errors="coerce")
     data.columns = ["Harmonic Order", *selected_cases]
@@ -82,22 +86,27 @@ def build_thd_data(
     upper_order = min(max_order, int(available_orders.max()))
     expected_orders = set(range(2, upper_order + 1))
     included = integer_orders & orders.between(2, upper_order)
-    included_data = data.loc[included].copy()
-    included_orders = pd.to_numeric(included_data["Harmonic Order"], errors="coerce").astype(int)
+    included_orders = orders.loc[included].to_numpy(dtype=int)
     missing_rows = expected_orders.difference(included_orders.tolist())
     case_columns = [
         column
-        for column in included_data.columns
-        if column != "Harmonic Order" and not str(column).startswith("Limit — ")
+        for column in data.columns
+        if column != "Harmonic Order" and not str(column).startswith(LIMIT_PREFIX)
     ]
 
+    # build_group_data has already converted these columns. Keep the direct
+    # DataFrame API and retain missing samples instead of summing past them.
+    values = data.loc[included, case_columns]
+    if not all(pd.api.types.is_numeric_dtype(dtype) for dtype in values.dtypes):
+        values = values.apply(pd.to_numeric, errors="coerce")
+    missing = values.isna().to_numpy()
+    sums = values.pow(2).sum(axis=0, skipna=False).tolist()
     rows = []
-    for case_code in case_columns:
-        values = pd.to_numeric(included_data[case_code], errors="coerce")
-        missing_values = set(included_orders.loc[values.isna()].tolist())
+    for index, case_code in enumerate(case_columns):
+        missing_values = included_orders[missing[:, index]].tolist()
         missing_orders = sorted(missing_rows.union(missing_values))
         thd_value = (
-            math.sqrt(float(values.pow(2).sum()))
+            math.sqrt(float(sums[index]))
             if not missing_orders and expected_orders
             else float("nan")
         )
@@ -221,10 +230,10 @@ def build_harmonic_figure(
     case_columns = [
         column
         for column in data.columns
-        if column not in {"Harmonic Order"} and not str(column).startswith("Limit — ")
+        if column not in {"Harmonic Order"} and not str(column).startswith(LIMIT_PREFIX)
     ]
     x_values = data["Harmonic Order"].tolist() if "Harmonic Order" in data else []
-    limit_columns = [column for column in data.columns if str(column).startswith("Limit — ")]
+    limit_columns = [column for column in data.columns if str(column).startswith(LIMIT_PREFIX)]
     case_values = data[case_columns].apply(pd.to_numeric, errors="coerce")
     limit_values = (
         pd.to_numeric(data[limit_columns[0]], errors="coerce")
@@ -279,7 +288,7 @@ def build_harmonic_figure(
     )
     show_violation_details = repeated_violation_bytes <= HOVER_VIOLATION_DETAILS_BUDGET
     limit_name = (
-        escape(str(limit_columns[0]).removeprefix("Limit — "))
+        escape(str(limit_columns[0]).removeprefix(LIMIT_PREFIX))
         if limit_columns
         else ""
     )
@@ -290,7 +299,7 @@ def build_harmonic_figure(
                     x=x_values,
                     y=data[column].tolist(),
                     width=1.0,
-                    name=column.removeprefix("Limit — "),
+                    name=column.removeprefix(LIMIT_PREFIX),
                     marker={"color": "rgba(112, 173, 71, 0.08)"},
                     showlegend=False,
                     hoverinfo="skip",
@@ -382,7 +391,7 @@ def build_harmonic_figure(
             go.Scatter(
                 x=x_values,
                 y=data[column].tolist(),
-                name=column.removeprefix("Limit — "),
+                name=column.removeprefix(LIMIT_PREFIX),
                 mode="markers",
                 legend="legend2",
                 marker={

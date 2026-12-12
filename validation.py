@@ -5,9 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import re
 
+import numpy as np
 import pandas as pd
 
 
+LIMIT_PREFIX = "Limit — "
 KNOWN_GROUPS = ("Intact", "Intact energisation", "TX out", "TX out energisation")
 REQUIRED_CASE_COLUMNS = ("Case number", "Group", "Description")
 REQUIRED_CONDITION_COLUMNS = ("Token", "Description")
@@ -144,6 +146,11 @@ def validate_result(
         report.errors.append(f"{sheet_name}: the first column must be named Harmonic Order.")
 
     case_columns = list(result.columns[1:])
+    if any(str(code).startswith(LIMIT_PREFIX) for code in case_columns):
+        report.errors.append(
+            f"{sheet_name}: rename case codes starting with '{LIMIT_PREFIX}'. "
+            "This prefix is reserved for limit series."
+        )
     reserved_headers = [name for name in case_columns if _column_label(name) == "harmonic order"]
     if reserved_headers:
         report.errors.append(
@@ -163,10 +170,10 @@ def validate_result(
         )
 
     orders = pd.to_numeric(result.iloc[:, 0], errors="coerce")
-    invalid_orders = orders.isna()
+    invalid_orders = ~np.isfinite(orders)
     if invalid_orders.any():
         report.errors.append(
-            f"{sheet_name}: {int(invalid_orders.sum())} harmonic order value(s) are blank or non-numeric."
+            f"{sheet_name}: {int(invalid_orders.sum())} harmonic order value(s) are blank, non-numeric or infinite."
         )
     valid_orders = orders.loc[orders.notna()]
     if valid_orders.duplicated().any():
@@ -180,10 +187,10 @@ def validate_result(
     for column_index, case_code in enumerate(case_columns, start=1):
         values = result.iloc[:, column_index]
         numeric = pd.to_numeric(values, errors="coerce")
-        invalid_values = numeric.isna() & ~values.map(_blank)
+        invalid_values = ~np.isfinite(numeric) & ~values.map(_blank)
         if invalid_values.any():
             report.errors.append(
-                f"{sheet_name}: case {case_code!s} has {int(invalid_values.sum())} non-numeric result value(s)."
+                f"{sheet_name}: case {case_code!s} has {int(invalid_values.sum())} non-numeric result value(s) or infinities."
             )
 
     unmapped_cases = (
@@ -222,10 +229,10 @@ def validate_limits(limits: pd.DataFrame, source_name: str = "Limit worksheet") 
         )
 
     orders = pd.to_numeric(limits.iloc[:, 0], errors="coerce")
-    invalid_orders = orders.isna()
+    invalid_orders = ~np.isfinite(orders)
     if invalid_orders.any():
         report.errors.append(
-            f"{source_name}: {int(invalid_orders.sum())} harmonic order value(s) are blank or non-numeric."
+            f"{source_name}: {int(invalid_orders.sum())} harmonic order value(s) are blank, non-numeric or infinite."
         )
     valid_orders = orders.loc[orders.notna()]
     if valid_orders.duplicated().any():
@@ -239,9 +246,9 @@ def validate_limits(limits: pd.DataFrame, source_name: str = "Limit worksheet") 
     for column_index, series_name in enumerate(limits.columns[1:], start=1):
         values = limits.iloc[:, column_index]
         numeric = pd.to_numeric(values, errors="coerce")
-        invalid_values = numeric.isna() & ~values.map(_blank)
+        invalid_values = ~np.isfinite(numeric) & ~values.map(_blank)
         if invalid_values.any():
             report.errors.append(
-                f"{source_name}: series {series_name!s} has {int(invalid_values.sum())} non-numeric value(s)."
+                f"{source_name}: series {series_name!s} has {int(invalid_values.sum())} non-numeric value(s) or infinities."
             )
     return report

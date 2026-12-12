@@ -262,7 +262,10 @@ def load_result_workbook(source: Path | bytes) -> dict[str, pd.DataFrame]:
     result_sheets: dict[str, pd.DataFrame] = {}
     with pd.ExcelFile(_excel_source(source), engine="openpyxl") as workbook:
         for sheet_name in workbook.sheet_names:
-            raw = pd.read_excel(workbook, sheet_name=sheet_name, header=None, dtype=object)
+            raw = pd.read_excel(
+                workbook, sheet_name=sheet_name, header=None, dtype=object,
+                keep_default_na=False, na_values=[""],
+            )
             if raw.empty:
                 result_sheets[sheet_name] = pd.DataFrame()
                 continue
@@ -279,7 +282,8 @@ def load_result_workbook(source: Path | bytes) -> dict[str, pd.DataFrame]:
 def load_limits(source: Path | bytes) -> pd.DataFrame:
     """Parse a limit sheet with one or more rows of headers above its data."""
     raw = pd.read_excel(
-        _excel_source(source), sheet_name=0, header=None, dtype=object, engine="openpyxl"
+        _excel_source(source), sheet_name=0, header=None, dtype=object, engine="openpyxl",
+        keep_default_na=False, na_values=[""],
     )
     if raw.empty:
         raise ValueError("The limit worksheet is empty.")

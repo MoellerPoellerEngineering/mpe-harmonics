@@ -5,6 +5,14 @@ import pytest
 from validation import validate_limits, validate_mapping, validate_result
 
 
+@pytest.mark.parametrize("column", ["Harmonic Order", "A"])
+def test_infinite_values_are_not_valid_results_or_limits(column):
+    frame = pd.DataFrame({"Harmonic Order": [2, 3], "A": [3, 4]})
+    frame[column] = ["inf", 3]
+    assert validate_result(frame).errors
+    assert validate_limits(frame).errors
+
+
 
 def test_result_validation_reports_unmapped_and_duplicate_inputs():
     results = pd.DataFrame(

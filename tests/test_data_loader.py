@@ -12,6 +12,7 @@ from data_loader import (
     UploadedWorkbook,
     discover_input_files,
     expand_uploaded_files,
+    load_limits,
     load_result_workbook,
     merge_uploaded_workbooks,
     workbook_source_version,
@@ -20,9 +21,53 @@ from plotting import (
     CASE_COLORS,
     build_group_data,
     build_harmonic_figure,
+    build_thd_data,
     build_thd_figure,
     limit_column_name,
 )
+from validation import validate_limits, validate_result
+
+
+def test_text_headers_and_nonblank_invalid_values_survive_excel_loading():
+    buffer = BytesIO()
+    frame = pd.DataFrame({"Harmonic Order": [2, 3, 4], "NA": [None, "NA", 4]})
+    frame.to_excel(buffer, index=False, engine="openpyxl")
+    raw = buffer.getvalue()
+    for data, validate in ((load_result_workbook(raw)["Sheet1"], validate_result),
+                           (load_limits(raw), validate_limits)):
+        assert "NA" in data.columns
+        assert pd.isna(data.loc[0, "NA"])
+        assert data.loc[1, "NA"] == "NA"
+        assert validate(data).errors
+        assert validate(data.drop(index=1)).is_valid
+
+
+def test_limit_prefix_cannot_overwrite_a_real_case():
+    case = limit_column_name("A")
+    result = pd.DataFrame({"Harmonic Order": [2, 3], case: [3, 4]})
+    limits = pd.DataFrame({"Harmonic Order": [2, 3], "A": [20, 19]})
+    assert any("reserved" in msg for msg in validate_result(result).errors)
+    with pytest.raises(ValueError, match="reserved"):
+        build_group_data(result, [case], limits, "A")
+
+
+def test_thd_excludes_limits_and_interharmonics_and_retains_missing_orders():
+    result = pd.DataFrame({
+        "Harmonic Order": [2, 3.5, 3, *range(4, 51), 51],
+        "A": ["3", 60, 4, *([0] * 47), 70],
+        "B": [None, 20, 4, *([0] * 47), 80],
+        limit_column_name("Test"): [100] * 51,
+    })
+    rows, bounds = build_thd_data(result, {"A": "Complete"})
+    assert bounds == (2, 50)
+    assert rows["Case"].tolist() == ["A", "B"]
+    assert rows.loc[0, "Description"] == "Complete"
+    assert rows.loc[0, "THD (%)"] == 5.0
+    assert pd.isna(rows.loc[1, "THD (%)"])
+    assert rows["Missing orders"].tolist() == [[], [2]]
+    incomplete, _ = build_thd_data(result.drop(index=2), {})
+    assert incomplete["THD (%)"].isna().all()
+    assert incomplete["Missing orders"].tolist() == [[3], [2, 3]]
 
 
 
